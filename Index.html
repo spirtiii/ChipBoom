@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bomb Chip: Ultra</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;600;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #00f2ff;
+            --primary-g: rgba(0, 242, 255, 0.5);
+            --danger: #ff0055;
+            --danger-g: rgba(255, 0, 85, 0.5);
+            --glass: rgba(10, 10, 20, 0.65);
+            --border: rgba(255, 255, 255, 0.12);
+            --bg: #050508;
+        }
+
+        body {
+            margin: 0; font-family: 'Outfit', sans-serif; background: var(--bg); color: #fff;
+            height: 100vh; overflow: hidden; display: flex; justify-content: center; align-items: center; user-select: none;
+        }
+
+        /* --- ЖИВОЙ ФОН --- */
+        .blobs { position: absolute; width: 100%; height: 100%; z-index: -1; overflow: hidden; }
+        .blob { position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.6; animation: float 10s infinite ease-in-out alternate; }
+        .b1 { top: -10%; left: -10%; width: 80vw; height: 80vw; background: var(--primary); }
+        .b2 { bottom: -10%; right: -10%; width: 80vw; height: 80vw; background: #7000ff; animation-delay: -5s; }
+        body.turn-opp .b1 { background: var(--danger); }
+        @keyframes float { from{transform:translate(0,0)} to{transform:translate(30px, 50px)} }
+
+        /* --- СТЕКЛЯННЫЕ ПАНЕЛИ --- */
+        .screen { display: none; width: 100%; height: 100%; position: absolute; flex-direction: column; align-items: center; justify-content: center; z-index: 10; padding: 20px; box-sizing: border-box; }
+        .screen.active { display: flex; animation: fadeUp 0.5s cubic-bezier(0.19, 1, 0.22, 1); }
+        @keyframes fadeUp { from{opacity:0; transform:translateY(30px) scale(0.95)} to{opacity:1; transform:translateY(0) scale(1)} }
+
+        .glass-panel {
+            background: var(--glass);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border: 1px solid var(--border);
+            border-radius: 30px;
+            padding: 30px;
+            width: 100%; max-width: 420px;
+            text-align: center;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.5);
+            position: relative; overflow: hidden;
+        }
+        
+        /* Блик на стекле */
+        .glass-panel::before {
+            content: ''; position: absolute; top:0; left:-50%; width:100%; height:100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.05), transparent);
+            transform: skewX(-20deg); pointer-events: none;
+        }
+
+        h1 { font-size: 3rem; margin: 0 0 10px; line-height: 0.8; text-transform: uppercase; letter-spacing: -2px; background: linear-gradient(to bottom, #fff, #999); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        h2 { font-weight: 300; opacity: 0.7; font-size: 1.1rem; margin-bottom: 20px; }
+
+        /* КНОПКИ */
+        .btn {
+            width: 100%; padding: 18px; border-radius: 18px; border: none; font-size: 1.1rem; font-weight: 800; cursor: pointer;
+            background: linear-gradient(145deg, rgba(255,255,255,0.1), rgba(255,255,255,0.05));
+            color: white; border: 1px solid var(--border); margin: 8px 0; transition: 0.3s;
+            text-transform: uppercase; letter-spacing: 1px; box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+        }
+        .btn:active { transform: scale(0.96); }
+        .btn.primary { background: var(--primary); color: #000; box-shadow: 0 0 30px var(--primary-g); border: none; }
+        .btn:disabled { opacity: 0.3; filter: grayscale(1); cursor: not-allowed; }
+
+        input { background: rgba(0,0,0,0.3); border: 1px solid var(--border); padding: 18px; border-radius: 18px; width: 100%; color: #fff; text-align: center; font-size: 1.5rem; outline: none; margin-bottom: 15px; font-family: inherit; font-weight: 600; letter-spacing: 2px; }
+
+        /* --- ГЕЙМПЛЕЙ --- */
+        .game-layout { display: flex; flex-direction: column; width: 100%; height: 100%; max-width: 450px; justify-content: space-evenly; }
+        
+        .table-card {
+            position: relative; padding: 15px; border-radius: 25px;
+            background: rgba(255,255,255,0.02); border: 1px solid var(--border);
+            transition: 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        
+        /* СТОЛ ВРАГА (сверху) */
+        .enemy-area { transform: scale(0.85); opacity: 0.6; filter: grayscale(0.5); }
+        .enemy-area.active-turn { transform: scale(0.95); opacity: 1; filter: grayscale(0); border-color: var(--danger); box-shadow: 0 0 30px var(--danger-g); }
+        
+        /* МОЙ СТОЛ (снизу) */
+        .my-area { transform: scale(0.95); opacity: 0.6; filter: grayscale(0.5); }
+        .my-area.active-turn { transform: scale(1); opacity: 1; filter: grayscale(0); border-color: var(--primary); box-shadow: 0 0 30px var(--primary-g); }
+
+        .table-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 800; font-size: 0.9rem; letter-spacing: 1px; }
+        
+        /* СЕТКА */
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        
+        /* ЧИПСЫ */
+        .chip {
+            aspect-ratio: 1; position: relative; cursor: pointer; transition: 0.2s;
+            background: radial-gradient(circle at 30% 30%, #ffd700, #b8860b);
+            border-radius: 50%; border: 2px solid #916802;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5), inset 0 2px 5px rgba(255,255,255,0.4);
+            display: flex; align-items: center; justify-content: center; font-size: 1.5rem;
+        }
+        .chip:active { transform: scale(0.85); }
+        
+        /* Эффекты чипсов */
+        .chip.sel { border-color: var(--danger); box-shadow: 0 0 15px var(--danger); transform: scale(1.1); z-index: 2; }
+        .chip.sel::after { content: '💀'; font-size: 1.4rem; }
+        .chip.my-trap::after { content: '💀'; font-size: 1.2rem; opacity: 0.5; } /* Мои ловушки у врага */
+
+        .chip.eaten { transform: scale(0); opacity: 0; pointer-events: none; transition: 0.4s; }
+        .chip.boom { 
+            background: #ff0055; border: none; box-shadow: 0 0 40px #ff0055;
+            animation: explode 0.5s forwards; z-index: 100;
+        }
+        .chip.boom::after { content: '💥'; font-size: 2rem; }
+        @keyframes explode { 0%{transform:scale(1)} 50%{transform:scale(1.5)} 100%{transform:scale(1)} }
+
+        /* ТАЙМЕР */
+        .timer-track { width: 100%; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; margin-top: 15px; overflow: hidden; }
+        .timer-fill { width: 100%; height: 100%; background: var(--primary); transition: width 1s linear; }
+
+        /* ЭМОДЗИ БАР (НОВАЯ ФИШКА) */
+        .emoji-bar {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 10px; background: rgba(0,0,0,0.5); padding: 10px; border-radius: 30px;
+            backdrop-filter: blur(10px); border: 1px solid var(--border);
+        }
+        .emoji-btn { font-size: 1.5rem; cursor: pointer; transition: 0.2s; padding: 5px; border-radius: 50%; }
+        .emoji-btn:active { transform: scale(1.3); background: rgba(255,255,255,0.2); }
+
+        /* ВСЛЫВАЮЩИЙ ЭМОДЗИ */
+        .floating-emoji {
+            position: absolute; font-size: 4rem; pointer-events: none; z-index: 100;
+            animation: floatUp 2s forwards; text-shadow: 0 5px 20px rgba(0,0,0,0.5);
+        }
+        @keyframes floatUp { 0%{transform:translate(-50%, 0) scale(0); opacity:0} 20%{transform:translate(-50%, -50px) scale(1.2); opacity:1} 100%{transform:translate(-50%, -150px) scale(1); opacity:0} }
+
+        /* ВСПЫШКА ЭКРАНА */
+        .flash { animation: flashAnim 0.3s; }
+        @keyframes flashAnim { 0%{background:var(--danger)} 100%{background:var(--bg)} }
+
+        /* ПРОЧЕЕ */
+        #debug { position: fixed; top: 0; left: 0; color: #333; font-size: 8px; }
+        .confetti { position: absolute; width: 8px; height: 8px; background: gold; animation: fall 3s linear forwards; pointer-events: none; }
+        @keyframes fall { to { transform: translateY(100vh) rotate(720deg); } }
+        .particle { position: absolute; width: 5px; height: 5px; background: #ffd700; border-radius: 2px; pointer-events: none; }
+
+    </style>
+</head>
+<body>
+
+    <div class="blobs">
+        <div class="blob b1"></div>
+        <div class="blob b2"></div>
+    </div>
+
+    <!-- МЕНЮ -->
+    <div id="s-menu" class="screen active">
+        <div class="glass-panel">
+            <h1>Bomb Chip<br>Ultra</h1>
+            <h2>TikTok Challenge</h2>
+            <button class="btn primary" id="btn-create">Создать Комнату</button>
+            <div style="margin:15px; opacity:0.5; font-size:0.8rem">ИЛИ ВВЕДИ КОД</div>
+            <input id="inp-code" type="number" placeholder="1234">
+            <button class="btn" id="btn-join">Присоединиться</button>
+            <p id="menu-err" style="color:var(--danger); font-weight:800; margin-top:10px"></p>
+        </div>
+    </div>
+
+    <!-- ЛОББИ -->
+    <div id="s-lobby" class="screen">
+        <div class="glass-panel">
+            <h2>КОД СТОЛА</h2>
+            <div id="room-code" style="font-size:5rem; font-weight:900; color:var(--primary); letter-spacing:5px; text-shadow:0 0 40px var(--primary-g);">...</div>
+            <p>Ждем второго игрока...</p>
+            <div style="font-size:2rem; animation:spin 1s infinite linear">⏳</div>
+        </div>
+    </div>
+
+    <!-- РАССТАНОВКА (ЛОВУШКИ) -->
+    <div id="s-setup" class="screen">
+        <div class="glass-panel">
+            <h2 style="color:var(--danger); font-weight:900; letter-spacing:1px">РАССТАВЬ ЛОВУШКИ</h2>
+            <p style="font-size:0.9rem; opacity:0.8; margin-bottom:15px">Нажми на 3 чипса, чтобы спрятать бомбы для врага</p>
+            <div class="grid" id="grid-setup"></div>
+            <br>
+            <button class="btn primary" id="btn-ready" disabled>Готово</button>
+            <p id="setup-status" style="margin-top:10px; opacity:0.5">...</p>
+        </div>
+    </div>
+
+    <!-- ИГРА -->
+    <div id="s-game" class="screen">
+        <div class="game-layout">
+            
+            <!-- СТОЛ ВРАГА (Сверху) -->
+            <div class="table-card enemy-area" id="area-opp">
+                <div class="table-header">
+                    <span style="color:var(--danger)">ВРАГ</span>
+                    <span id="hp-opp">❤️❤️❤️</span>
+                </div>
+                <div class="grid" id="grid-opp"></div>
+            </div>
+
+            <!-- МОЙ СТОЛ (Снизу) -->
+            <div class="table-card my-area" id="area-me">
+                <div class="table-header">
+                    <span style="color:var(--primary)">ТЫ</span>
+                    <span id="hp-me">❤️❤️❤️</span>
+                </div>
+                <div class="grid" id="grid-me"></div>
+                <!-- Таймер -->
+                <div class="timer-track"><div id="t-bar" class="timer-fill"></div></div>
+            </div>
+
+        </div>
+
+        <!-- Эмодзи бар -->
+        <div class="emoji-bar">
+            <div class="emoji-btn" onclick="sendEmoji('😂')">😂</div>
+            <div class="emoji-btn" onclick="sendEmoji('😡')">😡</div>
+            <div class="emoji-btn" onclick="sendEmoji('💀')">💀</div>
+            <div class="emoji-btn" onclick="sendEmoji('😱')">😱</div>
+        </div>
+        
+        <div id="emoji-container"></div>
+    </div>
+
+    <!-- ФИНАЛ -->
+    <div id="s-end" class="screen">
+        <div class="glass-panel">
+            <div id="end-emoji" style="font-size:6rem; margin-bottom:15px"></div>
+            <h1 id="end-title" style="font-size:2.5rem"></h1>
+            <button class="btn primary" onclick="location.reload()">В МЕНЮ</button>
+        </div>
+    </div>
+    
+    <div id="debug"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
+        import { getDatabase, ref, set, update, onValue, get, onDisconnect, remove } 
+        from "https://www.gstatic.com/firebasejs/9.22.0/firebase-database.js";
+
+        // CONFIG
+        const firebaseConfig = {
+            apiKey: "AIzaSyCNR9Zl0nnVYI-LQKL0O8XD0n_gtELpEB0",
+            authDomain: "boom-50fa6.firebaseapp.com",
+            databaseURL: "https://boom-50fa6-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "boom-50fa6",
+            storageBucket: "boom-50fa6.firebasestorage.app",
+            messagingSenderId: "965189704276",
+            appId: "1:965189704276:web:eb8086cd4be95a8ed0ebc1",
+            measurementId: "G-PBBGZ5DY0K"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app, firebaseConfig.databaseURL);
+
+        // AUDIO
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        function play(t) {
+            if(ac.state==='suspended') ac.resume();
+            const o=ac.createOscillator(), g=ac.createGain();
+            o.connect(g); g.connect(ac.destination);
+            const n=ac.currentTime;
+            
+            if(t==='click') {
+                o.frequency.setValueAtTime(800,n); o.frequency.exponentialRampToValueAtTime(1200,n+0.1);
+                g.gain.setValueAtTime(0.1,n); g.gain.linearRampToValueAtTime(0,n+0.1);
+                o.start(n); o.stop(n+0.1);
+            } else if(t==='boom') {
+                o.type='sawtooth'; o.frequency.setValueAtTime(150,n); o.frequency.exponentialRampToValueAtTime(10,n+0.5);
+                g.gain.setValueAtTime(0.5,n); g.gain.linearRampToValueAtTime(0,n+0.5);
+                o.start(n); o.stop(n+0.5);
+            } else if(t==='crunch') {
+                const b=ac.createBuffer(1,ac.sampleRate*0.1,ac.sampleRate);
+                const d=b.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+                const src=ac.createBufferSource(); src.buffer=b;
+                const ng=ac.createGain(); src.connect(ng); ng.connect(ac.destination);
+                ng.gain.value=0.2; src.start(n);
+            }
+        }
+
+        // PARTICLES
+        function spawnParticles(x, y, type) {
+            const col = type==='boom'?'#ff0055':'#ffd700';
+            for(let i=0; i<15; i++) {
+                const p = document.createElement('div');
+                p.className='particle'; p.style.background=col;
+                p.style.left=x+'px'; p.style.top=y+'px';
+                document.body.appendChild(p);
+                const ang=Math.random()*6.28, vel=Math.random()*70+30;
+                const tx=Math.cos(ang)*vel, ty=Math.sin(ang)*vel;
+                p.animate([{transform:'translate(0,0) scale(1)', opacity:1}, {transform:`translate(${tx}px,${ty}px) scale(0)`, opacity:0}], {duration:600}).onfinish=()=>p.remove();
+            }
+            if(type==='boom') {
+                document.body.classList.add('flash');
+                setTimeout(()=>document.body.classList.remove('flash'), 300);
+            }
+        }
+
+        // --- GLOBAL STATE ---
+        let roomId, role, myTraps = new Set();
+        let gameOn = false, timerInt;
+        // ЭТО КЛЮЧЕВОЙ МОМЕНТ: Мы храним состояние здесь
+        let globalState = null;
+
+        const ui = {
+            menu: document.getElementById('s-menu'),
+            lobby: document.getElementById('s-lobby'),
+            setup: document.getElementById('s-setup'),
+            game: document.getElementById('s-game'),
+            end: document.getElementById('s-end')
+        };
+        const show = (s) => { Object.values(ui).forEach(x=>x.classList.remove('active')); s.classList.add('active'); };
+
+        // 1. CREATE
+        document.getElementById('btn-create').onclick = async () => {
+            play('click');
+            roomId = Math.floor(1000+Math.random()*9000).toString();
+            role = 'host';
+            const r = ref(db, 'rooms/'+roomId);
+            await set(r, { 
+                status: 'lobby', 
+                hp: {host:3, guest:3}, 
+                turn: 'host', 
+                startTime: Date.now(),
+                moves_host: Array(12).fill(0),
+                moves_guest: Array(12).fill(0),
+                lastEmoji: null
+            });
+            onDisconnect(r).remove();
+            document.getElementById('room-code').innerText = roomId;
+            show(ui.lobby);
+            listen();
+        };
+
+        // 2. JOIN
+        document.getElementById('btn-join').onclick = async () => {
+            play('click');
+            roomId = document.getElementById('inp-code').value;
+            if(roomId.length!==4) return;
+            role = 'guest';
+            const r = ref(db, 'rooms/'+roomId);
+            const s = await get(r);
+            if(s.exists() && s.val().status==='lobby') {
+                await update(r, { status: 'setup' });
+                onDisconnect(r).remove();
+                listen();
+            } else {
+                document.getElementById('menu-err').innerText = "Неверный код";
+            }
+        };
+
+        // 3. LISTENER
+        function listen() {
+            onValue(ref(db, 'rooms/'+roomId), (snap) => {
+                const d = snap.val();
+                if(!d) return location.reload();
+                
+                // ВАЖНО: Обновляем глобальное состояние
+                globalState = d;
+
+                // EMOJI CHECK
+                if(d.lastEmoji && d.lastEmoji.t > Date.now()-2000 && d.lastEmoji.from !== role) {
+                    showFloatingEmoji(d.lastEmoji.val);
+                }
+
+                // SETUP
+                if(d.status === 'setup') {
+                    if(!ui.setup.classList.contains('active')) {
+                        initSetup();
+                        show(ui.setup);
+                    }
+                    const myReady = (role==='host' && d.traps_host) || (role==='guest' && d.traps_guest);
+                    const oppReady = (role==='host' && d.traps_guest) || (role==='guest' && d.traps_host);
+                    
+                    if(myReady) {
+                        document.getElementById('btn-ready').innerText = "ОЖИДАНИЕ...";
+                        document.getElementById('btn-ready').disabled = true;
+                    }
+                    document.getElementById('setup-status').innerText = oppReady ? "Враг готов!" : "Враг думает...";
+
+                    if(d.traps_host && d.traps_guest && !gameOn) {
+                        update(ref(db, 'rooms/'+roomId), { status: 'playing', startTime: Date.now() });
+                    }
+                }
+
+                // GAME
+                if(d.status === 'playing') {
+                    if(!gameOn) {
+                        gameOn = true;
+                        initGame(); 
+                        show(ui.game);
+                        startTimer();
+                    }
+                    updateGame();
+                }
+
+                // END
+                if(d.status === 'finished') {
+                    clearInterval(timerInt);
+                    show(ui.end);
+                    const win = d.winner === role;
+                    if(win) confetti();
+                    document.getElementById('end-emoji').innerText = win ? "😎" : "☠️";
+                    document.getElementById('end-title').innerText = win ? "ПОБЕДА!" : "ПОРАЖЕНИЕ";
+                    document.getElementById('end-title').style.color = win ? "var(--primary)" : "var(--danger)";
+                }
+            });
+        }
+
+        // 4. SETUP LOGIC
+        function initSetup() {
+            const g = document.getElementById('grid-setup');
+            g.innerHTML=''; myTraps.clear();
+            const btn = document.getElementById('btn-ready');
+            btn.innerText = "ГОТОВО"; btn.disabled = true;
+            for(let i=0; i<12; i++) {
+                let c = document.createElement('div');
+                c.className = 'chip';
+                c.onclick = () => {
+                    if(btn.innerText!=="ГОТОВО" || (btn.disabled===false && !myTraps.has(i))) return;
+                    play('click');
+                    if(myTraps.has(i)) { myTraps.delete(i); c.classList.remove('sel'); }
+                    else if(myTraps.size<3) { myTraps.add(i); c.classList.add('sel'); }
+                    btn.disabled = myTraps.size!==3;
+                };
+                g.appendChild(c);
+            }
+            btn.onclick = () => {
+                play('click');
+                set(ref(db, `rooms/${roomId}/traps_${role}`), Array.from(myTraps));
+            };
+        }
+
+        // 5. GAME INIT
+        function initGame() {
+            const gMe = document.getElementById('grid-me');
+            gMe.innerHTML = '';
+            for(let i=0; i<12; i++) {
+                let c = document.createElement('div');
+                c.className = 'chip';
+                c.id = 'my-chip-'+i;
+                c.onclick = (e) => {
+                    const r = c.getBoundingClientRect();
+                    move(i, r.left+r.width/2, r.top+r.height/2);
+                };
+                gMe.appendChild(c);
+            }
+            const gOpp = document.getElementById('grid-opp');
+            gOpp.innerHTML = '';
+            // Показываем, где я спрятал бомбы (для интереса)
+            const trapsForHim = role==='host' ? (globalState.traps_host||[]) : (globalState.traps_guest||[]);
+            for(let i=0; i<12; i++) {
+                let c = document.createElement('div');
+                c.className = 'chip';
+                c.id = 'opp-chip-'+i;
+                if(trapsForHim.includes(i)) c.classList.add('my-trap');
+                gOpp.appendChild(c);
+            }
+        }
+
+        // 6. MOVE LOGIC (FIXED)
+        function move(idx, x, y) {
+            // Читаем ТОЛЬКО из глобального состояния
+            const d = globalState;
+            if(!d || d.turn !== role) return; // Не мой ход
+            
+            const myMoves = role==='host' ? (d.moves_host||[]) : (d.moves_guest||[]);
+            if(myMoves[idx] === 1) return; // Уже съедено
+
+            const trapsForMe = role==='host' ? (d.traps_guest||[]) : (d.traps_host||[]);
+            const isBomb = trapsForMe.includes(idx);
+
+            let up = {};
+            up[`moves_${role}/${idx}`] = 1;
+            up['last'] = { idx, isBomb, who: role, x, y };
+
+            if(isBomb) {
+                const hp = d.hp[role] - 1;
+                up[`hp/${role}`] = hp;
+                if(hp <= 0) {
+                    up['status'] = 'finished';
+                    up['winner'] = (role==='host'?'guest':'host');
+                }
+            }
+
+            // Передача хода
+            if(!up['status']) {
+                up['turn'] = (role==='host'?'guest':'host');
+                up['startTime'] = Date.now();
+            }
+
+            update(ref(db, 'rooms/'+roomId), up);
+        }
+
+        // 7. TIMER LOGIC
+        function startTimer() {
+            clearInterval(timerInt);
+            timerInt = setInterval(() => {
+                if(!globalState || globalState.status !== 'playing') return;
+                const d = globalState;
+
+                const elapsed = (Date.now() - d.startTime) / 1000;
+                const left = 20 - elapsed;
+                const pct = Math.max(0, (left/20)*100);
+
+                const bar = document.getElementById('t-bar');
+                if(bar) {
+                    bar.style.width = pct + '%';
+                    bar.style.background = pct < 30 ? 'var(--danger)' : 'var(--primary)';
+                }
+
+                // Серверное время истекло? (Только владелец хода отправляет апдейт)
+                if(left <= 0 && d.turn === role) {
+                    const hp = d.hp[role] - 1;
+                    let up = {}; 
+                    up[`hp/${role}`] = hp;
+                    if(hp <= 0) {
+                        up['status'] = 'finished';
+                        up['winner'] = (role==='host'?'guest':'host');
+                    } else {
+                        up['turn'] = (role==='host'?'guest':'host');
+                        up['startTime'] = Date.now();
+                    }
+                    update(ref(db, 'rooms/'+roomId), up);
+                }
+            }, 500);
+        }
+
+        // 8. RENDER LOOP
+        function updateGame() {
+            const d = globalState;
+            const isMyTurn = d.turn === role;
+            
+            // Подсветка столов
+            const myArea = document.getElementById('area-me');
+            const oppArea = document.getElementById('area-opp');
+            
+            if(isMyTurn) {
+                myArea.classList.add('active-turn');
+                oppArea.classList.remove('active-turn');
+                // Блокировка кликов
+                document.getElementById('grid-me').style.pointerEvents = 'auto';
+            } else {
+                myArea.classList.remove('active-turn');
+                oppArea.classList.add('active-turn');
+                document.getElementById('grid-me').style.pointerEvents = 'none';
+            }
+
+            const opp = role==='host'?'guest':'host';
+            document.getElementById('hp-me').innerText = '❤️'.repeat(d.hp[role]);
+            document.getElementById('hp-opp').innerText = '❤️'.repeat(d.hp[opp]);
+
+            // Рендер Моих ходов
+            const myMoves = role==='host' ? (d.moves_host||[]) : (d.moves_guest||[]);
+            const trapsForMe = role==='host' ? (d.traps_guest||[]) : (d.traps_host||[]);
+
+            myMoves.forEach((v, i) => {
+                if(v===1) {
+                    const c = document.getElementById('my-chip-'+i);
+                    if(c && !c.classList.contains('done')) {
+                        c.classList.add('done');
+                        const isBomb = trapsForMe.includes(i);
+                        // FX
+                        if(d.last && d.last.who === role && d.last.idx === i) {
+                            spawnParticles(d.last.x||0, d.last.y||0, isBomb?'boom':'crunch');
+                        }
+                        if(isBomb) {
+                            c.classList.add('boom'); play('boom');
+                            if(navigator.vibrate) navigator.vibrate([100,50,100]);
+                        } else {
+                            c.classList.add('eaten'); play('crunch');
+                        }
+                    }
+                }
+            });
+
+            // Рендер Ходов врага
+            const oppMoves = role==='host' ? (d.moves_guest||[]) : (d.moves_host||[]);
+            const trapsForHim = role==='host' ? (d.traps_host||[]) : (d.traps_guest||[]);
+
+            oppMoves.forEach((v, i) => {
+                if(v===1) {
+                    const c = document.getElementById('opp-chip-'+i);
+                    if(c && !c.classList.contains('done')) {
+                        c.classList.add('done');
+                        const isBomb = trapsForHim.includes(i);
+                        if(d.last && d.last.who !== role && d.last.idx === i) {
+                             const r = c.getBoundingClientRect();
+                             spawnParticles(r.left+20, r.top+20, isBomb?'boom':'crunch');
+                        }
+                        if(isBomb) {
+                            c.classList.add('boom'); play('boom');
+                        } else {
+                            c.classList.add('eaten'); play('crunch');
+                        }
+                    }
+                }
+            });
+        }
+
+        // EXTRA FEATURES
+        window.sendEmoji = (val) => {
+            update(ref(db, 'rooms/'+roomId), {
+                lastEmoji: { val, from: role, t: Date.now() }
+            });
+            showFloatingEmoji(val); // Показать себе тоже
+        };
+
+        function showFloatingEmoji(val) {
+            const el = document.createElement('div');
+            el.className = 'floating-emoji';
+            el.innerText = val;
+            el.style.left = '50%';
+            el.style.top = '70%';
+            document.getElementById('s-game').appendChild(el);
+            setTimeout(() => el.remove(), 2000);
+        }
+
+        function confetti() {
+            for(let i=0; i<50; i++) {
+                const c = document.createElement('div');
+                c.className='confetti';
+                c.style.left = Math.random()*100 + 'vw';
+                c.style.background = Math.random()>0.5 ? 'gold' : '#00f2ff';
+                c.style.animationDuration = (Math.random()*2+2) + 's';
+                document.body.appendChild(c);
+            }
+        }
+    </script>
+</body>
+</html>
